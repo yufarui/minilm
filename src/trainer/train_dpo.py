@@ -4,7 +4,9 @@ import logging
 import sys
 
 from transformers import TrainingArguments
-from trl import DPOConfig, DPOTrainer
+from trl import DPOConfig
+
+from src.trainer.dpo_tokenize import MiniLMDpoTrainer
 
 from src.config.data_arguments import DpoDataArguments
 from src.config.logging_config import setup_logging
@@ -53,7 +55,7 @@ def run_dpo(training_args: TrainingArguments, data_args: DpoDataArguments) -> No
     if hasattr(dpo_args, "truncation_mode"):
         dpo_args.truncation_mode = data_args.truncation_mode
 
-    trainer = DPOTrainer(
+    trainer = MiniLMDpoTrainer(
         model=model,
         ref_model=ref_model,
         args=dpo_args,
