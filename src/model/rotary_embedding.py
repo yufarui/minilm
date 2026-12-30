@@ -14,14 +14,30 @@ class RotaryEmbedding(nn.Module):
         self.max_seq_len_cached = config.max_position_embeddings
         self.original_max_seq_len = config.max_position_embeddings
 
-        rs = getattr(config, "rope_scaling", None)
-        if isinstance(rs, dict) and rs.get("type") == "yarn":
-            head_dim = getattr(config, "head_dim", None) or config.hidden_size // config.num_attention_heads
-            dev = torch.device(device) if device is not None else None
-            inv_freq = compute_yarn_inv_freq(config.rope_theta, head_dim, rs, device=dev)
-        else:
-            inv_freq = self.compute_default_rope_params(self.config, device)
+        inv_freq = self._compute_inv_freq(device)
+        self.register_buffer("inv_freq", inv_freq, persistent=False)
+        self.register_buffer("origin_inv_freq", inv_freq.clone(), persistent=False)
 
+    def _compute_inv_freq(self, device=None):
+        rs = getattr(self.config, "rope_scaling", None)
+        if isinstance(rs, dict) and rs.get("type") == "yarn":
+            head_dim = getattr(self.config, "head_dim", None) or self.config.hidden_size // self.config.num_attention_heads
+            dev = torch.device(device) if device is not None else None
+            return compute_yarn_inv_freq(self.config.rope_theta, head_dim, rs, device=dev)
+        return self.compute_default_rope_params(self.config, device)
+
+    def reset_inv_freq(self) -> None:
+        """Recompute non-persistent RoPE buffers after meta-device ``from_pretrained``.
+
+        Transformers rebuilds ``inv_freq`` only when the module exposes
+        ``original_inv_freq`` plus HF RoPE init helpers. These buffers are
+        ``persistent=False``, so a checkpoint load otherwise leaves them
+        uninitialized and silently disables rotary positions.
+        """
+        device = self.inv_freq.device
+        if device.type == "meta":
+            device = torch.device("cpu")
+        inv_freq = self._compute_inv_freq(device)
         self.register_buffer("inv_freq", inv_freq, persistent=False)
         self.register_buffer("origin_inv_freq", inv_freq.clone(), persistent=False)
 

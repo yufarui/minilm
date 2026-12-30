@@ -35,6 +35,16 @@ class MiniLMModel(PreTrainedModel):
 
         self.post_init()
 
+    def reset_rotary_buffers(self) -> None:
+        self.rotary_emb.reset_inv_freq()
+
+    @classmethod
+    def from_pretrained(cls, pretrained_model_name_or_path, *model_args, **kwargs):
+        loaded = super().from_pretrained(pretrained_model_name_or_path, *model_args, **kwargs)
+        model = loaded[0] if isinstance(loaded, tuple) else loaded
+        model.reset_rotary_buffers()
+        return loaded
+
     @staticmethod
     def _prepare_autoregressive_attention_mask(
             attention_mask: torch.Tensor | None,
@@ -146,6 +156,16 @@ class MiniLmForCausalLM(PreTrainedModel, GenerationMixin):
         self.vocab_size = config.vocab_size
         self.lm_head = nn.Linear(config.hidden_size, self.vocab_size, bias=False)
         self.post_init()
+
+    def reset_rotary_buffers(self) -> None:
+        self.model.reset_rotary_buffers()
+
+    @classmethod
+    def from_pretrained(cls, pretrained_model_name_or_path, *model_args, **kwargs):
+        loaded = super().from_pretrained(pretrained_model_name_or_path, *model_args, **kwargs)
+        model = loaded[0] if isinstance(loaded, tuple) else loaded
+        model.reset_rotary_buffers()
+        return loaded
 
     def _set_gradient_checkpointing(
             self, enable: bool = True, gradient_checkpointing_func=None
